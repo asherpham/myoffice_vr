@@ -1,8 +1,25 @@
-﻿import { Button, Tooltip, cn, ScrollShadow, Skeleton } from '@heroui/react'
-import { Shield, Plus } from 'lucide-react'
+﻿import { useState, useMemo, useRef, useEffect } from 'react'
+import { Button, Tooltip, cn, Skeleton } from '@heroui/react'
+import { Plus, GripVertical, Trash2 } from 'lucide-react'
 import { SideLeftToggle } from '../../../document/components/sideLeft/SideLeftToggle'
 import { useQuery } from '@tanstack/react-query'
-import { rolesAxios } from '@renderer/api/admin/rolesAxios'
+import { mockRolesAxios } from '../fakeData'
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  useSortable
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 
 interface SideLeftRoleProps {
   isCollapsed: boolean
@@ -11,6 +28,150 @@ interface SideLeftRoleProps {
   onRoleSelect?: (role: any) => void
   activeRoleId?: string | number
   className?: string
+  onDeleteRole?: (role: any) => void
+}
+
+function SortableRoleItem({
+  role,
+  isCollapsed,
+  isActive,
+  onSelect,
+  onContextMenu
+}: {
+  role: any
+  isCollapsed: boolean
+  isActive: boolean
+  onSelect: (role: any) => void
+  onContextMenu?: (e: React.MouseEvent, role: any) => void
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: String(role.ql_vai_tro_id || role.value)
+  })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : undefined
+  }
+
+  const roleId = role.ql_vai_tro_id || role.value
+  const roleName = role.ql_vai_tro_ten || role.label
+  const roleDotColor = role.dotColor || 'bg-gray-400'
+  const roleTextColor = role.textColor || 'text-gray-500'
+  const roleBg = role.bgColor || 'bg-gray-50 dark:bg-gray-700'
+  const roleBorder = role.borderColor || 'bg-gray-400'
+  const hasCustomColor = role.customColorHex
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn("flex items-center", isCollapsed ? "justify-center" : "w-full")}
+      onContextMenu={(e) => onContextMenu?.(e, role)}
+    >
+      {!isCollapsed && (
+        <div
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing px-1 text-gray-300 hover:text-gray-500 transition-colors shrink-0"
+        >
+          <GripVertical size={14} strokeWidth={1.5} />
+        </div>
+      )}
+      <Tooltip content={roleName} placement="right" delay={500} closeDelay={0}>
+        <Button
+          variant="light"
+          onPress={() => onSelect(role)}
+          className={cn(
+            'relative overflow-hidden transition-all duration-200 group',
+            isCollapsed
+              ? 'w-9 h-9 min-w-9 p-0 justify-center rounded-full mx-auto'
+              : 'w-full h-8 justify-start pl-3.5 rounded-l-none rounded-r-full',
+            isActive && !hasCustomColor
+              ? `${roleBg} ${roleTextColor} font-bold dark:text-white`
+              : 'hover:bg-gray-50 dark:hover:bg-gray-700'
+          )}
+          style={isActive && hasCustomColor ? {
+            backgroundColor: role.customColorHex + '20'
+          } : undefined}
+          radius="none"
+        >
+          <div
+            className={cn(
+              'shrink-0 rounded-full transition-transform border border-white/50 dark:border-white/10 shadow-sm',
+              isCollapsed ? 'w-4 h-4' : 'w-3 h-3',
+              isActive ? 'scale-110' : 'scale-100',
+              !hasCustomColor && roleDotColor
+            )}
+            style={hasCustomColor ? {
+              backgroundColor: role.customColorHex
+            } : undefined}
+          />
+          {!isCollapsed && (
+            <span className="ml-2.5 text-xs truncate flex-1 text-left text-gray-900 dark:text-gray-100">
+              {roleName}
+            </span>
+          )}
+          {isActive && !isCollapsed && (
+            <div
+              className={cn(!hasCustomColor && roleBorder)}
+              style={hasCustomColor ? {
+                backgroundColor: role.customColorHex
+              } : undefined}
+            />
+          )}
+        </Button>
+      </Tooltip>
+    </div>
+  )
+}
+
+function ContextMenu({
+  x,
+  y,
+  items,
+  onClose
+}: {
+  x: number
+  y: number
+  items: { label: string; icon: React.ReactNode; onPress: () => void; danger?: boolean }[]
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        onClose()
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [onClose])
+
+  return (
+    <div
+      ref={ref}
+      className="fixed z-[9999] min-w-[180px] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl py-1"
+      style={{ left: x, top: y }}
+    >
+      {items.map((item) => (
+        <button
+          key={item.label}
+          className={cn(
+            'w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors',
+            item.danger
+              ? 'text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 font-medium'
+              : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700'
+          )}
+          onClick={() => { item.onPress(); onClose() }}
+        >
+          {item.icon}
+          {item.label}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 export const SideLeftRole = ({
@@ -19,13 +180,14 @@ export const SideLeftRole = ({
   onOpenCreate,
   onRoleSelect,
   activeRoleId,
-  className
+  className,
+  onDeleteRole
 }: SideLeftRoleProps) => {
   const { data: roleOptions = [], isLoading } = useQuery({
     queryKey: ['roleOptionsSidebar'],
     queryFn: async () => {
       try {
-        const res: any = await rolesAxios.getOptions()
+        const res: any = await mockRolesAxios.getOptions()
         if (res.success && Array.isArray(res.data)) {
            return res.data
         }
@@ -34,23 +196,66 @@ export const SideLeftRole = ({
         return []
       }
     },
-    staleTime: 5 * 60 * 1000
+    staleTime: 5 * 60 * 1000,
+    refetchOnMount: true
   })
 
+  const [order, setOrder] = useState<string[] | null>(null)
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; role: any } | null>(null)
+
+  const orderedRoles = useMemo(() => {
+    if (order) {
+      const map = new Map(roleOptions.map((r: any) => [String(r.ql_vai_tro_id || r.value), r]))
+      return order.map((id) => map.get(id)).filter(Boolean)
+    }
+    return roleOptions
+  }, [roleOptions, order])
+
+  // Sync order with roleOptions: keep existing order, append new roles
+  useEffect(() => {
+    if (roleOptions.length > 0) {
+      const currentIds = roleOptions.map((r: any) => String(r.ql_vai_tro_id || r.value))
+      setOrder((prev) => {
+        if (!prev) return currentIds
+        const newIds = currentIds.filter((id) => !prev.includes(id))
+        if (newIds.length === 0) return prev
+        return [...prev, ...newIds]
+      })
+    }
+  }, [roleOptions])
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
+
+  const handleContextMenu = (e: React.MouseEvent, role: any) => {
+    e.preventDefault()
+    if (Number(role.is_default) === 1) return
+    setContextMenu({ x: e.clientX, y: e.clientY, role })
+  }
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    setOrder((prev) => {
+      if (!prev) return prev
+      const oldIndex = prev.indexOf(String(active.id))
+      const newIndex = prev.indexOf(String(over.id))
+      if (oldIndex === -1 || newIndex === -1) return prev
+      const result = [...prev]
+      result.splice(newIndex, 0, result.splice(oldIndex, 1)[0])
+      return result
+    })
+  }
+
   return (
-    <div
-      className={cn(
-        'h-full w-full shrink-0 bg-white dark:bg-gray-800 flex flex-col py-2 border-r border-gray-100 dark:border-gray-800 transition-all duration-300',
-        className
-      )}
-    >
-      {/* 1. Toggle Button */}
+    <div className={cn('flex flex-col', className)}>
       <SideLeftToggle isCollapsed={isCollapsed} onToggle={onToggle} />
 
-      {/* 2. Role List Title & Add Button */}
       {!isCollapsed ? (
-        <div className="px-6 mb-4 flex items-center justify-between group/title">
-          <span className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">
+        <div className="px-5 mb-3 flex items-center justify-between group/title">
+          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
             Danh sách vai trò
           </span>
           <Button
@@ -59,92 +264,82 @@ export const SideLeftRole = ({
             variant="flat"
             radius="full"
             onPress={onOpenCreate}
-            className="bg-blue-50 text-blue-600 dark:bg-blue-900/30 h-8 w-8 min-w-8 transition-all hover:scale-110 active:scale-95"
+            className="bg-blue-50 text-blue-600 dark:bg-blue-900/30 h-7 w-7 min-w-7 transition-all hover:scale-110 active:scale-95"
             title="Thêm vai trò mới"
           >
-            <Plus size={18} strokeWidth={3} />
+            <Plus size={16} strokeWidth={3} />
           </Button>
         </div>
       ) : (
-        <div className="flex justify-center mb-4">
+        <div className="flex justify-center mb-3">
            <Button
             isIconOnly
             size="sm"
             variant="flat"
-            radius="lg"
+            radius="full"
             color="primary"
             onPress={onOpenCreate}
-            className="bg-blue-50 text-blue-600 dark:bg-blue-900/30 h-10 w-10 min-w-10"
+            className="bg-blue-50 text-blue-600 dark:bg-blue-900/30 h-7 w-7 min-w-7 transition-all hover:scale-110 active:scale-95"
             title="Thêm vai trò mới"
           >
-            <Plus size={20} strokeWidth={2.5} />
+            <Plus size={18} strokeWidth={2.5} />
           </Button>
         </div>
       )}
 
-      {/* 4. Role List */}
-      <ScrollShadow className="flex-1 px-2 space-y-0.5 custom-scrollbar">
+      <div className="flex flex-col px-2 space-y-0.5">
         {isLoading ? (
-          <div className="space-y-2 px-2">
+          <div className="space-y-1.5 px-2">
              {[1, 2, 3, 4, 5].map(i => (
-               <Skeleton key={i} className="h-8 w-full rounded-lg" />
+               <Skeleton key={i} className="h-7 w-full rounded-lg" />
              ))}
           </div>
         ) : (
-          roleOptions.map((role: any) => {
-            const roleId = role.ql_vai_tro_id || role.value
-            const roleName = role.ql_vai_tro_ten || role.label
-            const isActive = String(activeRoleId) === String(roleId)
-
-            const content = (
-              <Button
-                key={roleId}
-                variant="light"
-                onPress={() => onRoleSelect?.(role)}
-                className={cn(
-                  'relative overflow-hidden transition-all duration-200 group',
-                  isCollapsed
-                    ? 'w-10 h-10 min-w-10 p-0 justify-center rounded-full mx-auto'
-                    : 'w-full h-9 justify-start pl-4 rounded-l-none rounded-r-full',
-                  isActive
-                    ? 'bg-blue-50 text-blue-700 font-bold dark:bg-blue-900/30 dark:text-blue-400'
-                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
-                )}
-                radius="none"
-              >
-                <div className={cn(
-                  'shrink-0 flex items-center justify-center transition-transform',
-                  isActive ? 'scale-110 text-blue-600' : 'scale-100 text-gray-400'
-                )}>
-                  <Shield size={isCollapsed ? 20 : 16} />
-                </div>
-                {!isCollapsed && (
-                  <span className="ml-3 text-[13px] truncate flex-1 text-left">
-                    {roleName}
-                  </span>
-                )}
-                {isActive && !isCollapsed && (
-                   <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-600 rounded-r-full" />
-                )}
-              </Button>
-            )
-
-            return (
-              <Tooltip 
-                key={roleId} 
-                content={roleName} 
-                placement="right"
-                delay={500}
-                closeDelay={0}
-              >
-                <div className={cn("flex", isCollapsed ? "justify-center" : "w-full")}>
-                  {content}
-                </div>
-              </Tooltip>
-            )
-          })
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={orderedRoles.map((r: any) => String(r.ql_vai_tro_id || r.value))}
+              strategy={verticalListSortingStrategy}
+            >
+              {orderedRoles.map((role: any) => {
+                const roleId = role.ql_vai_tro_id || role.value
+                const isActive = String(activeRoleId) === String(roleId)
+                return (
+                  <SortableRoleItem
+                    key={roleId}
+                    role={role}
+                    isCollapsed={isCollapsed}
+                    isActive={isActive}
+                    onSelect={onRoleSelect || (() => {})}
+                    onContextMenu={handleContextMenu}
+                  />
+                )
+              })}
+            </SortableContext>
+          </DndContext>
         )}
-      </ScrollShadow>
+      </div>
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
+          items={[
+            ...(Number(contextMenu.role.is_default) === 0 || contextMenu.role.is_default === undefined
+              ? [{
+                  label: 'Xóa vai trò',
+                  icon: <Trash2 size={16} />,
+                  onPress: () => onDeleteRole?.(contextMenu.role),
+                  danger: true
+                }]
+              : [])
+          ]}
+        />
+      )}
     </div>
   )
 }
