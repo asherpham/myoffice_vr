@@ -1,320 +1,405 @@
-﻿import { useMemo, useEffect } from 'react'
-import { Tabs, Tab } from '@heroui/react'
+﻿import { useMemo, useEffect, useState, useRef } from 'react'
 import { useAuthStore } from '@renderer/store/useAuthStore'
 import { useDanhmucStore } from '@renderer/store/useDanhmucStore'
-import DonviPage from './DonviPage'
-import LoaiVanBanPage from './LoaiVanBanPage'
-import ViTriCongViecPage from './ViTriCongViecPage'
 import { useQueries } from '@tanstack/react-query'
-import { DonviAxios } from '@renderer/api/danhmuc/DonviAxios'
-import { loaivanbanAxios } from '@renderer/api/danhmuc/loaiVanbanAxios'
-import { vitricongviecAxios } from '@renderer/api/danhmuc/vitricongviecAxios'
-import { LoaiNghiPhepAxios } from '@renderer/api/danhmuc/loaiNghiPhepAxios'
-import LoaiNghiPhepPage from './LoaiNghiPhepPage'
-import CaLamViecPage from './CaLamViecPage'
-import { caLamViecAxios } from '@renderer/api/danhmuc/caLamViecAxios'
-import { Briefcase, Building2, CircleOff, FileText, Layers, ShieldCheck, Building, Tags, Clock, GraduationCap } from 'lucide-react'
 
-import HinhThucPage from './HinhThucPage'
-import { hinhthucAxios } from '@renderer/api/danhmuc/hinhthucAxios'
-import TinhChatPage from './TinhChatPage'
-import { tinhchatAxios } from '@renderer/api/danhmuc/tinhChatAxios'
-import BaoMatPage from './BaoMatPage'
-import { baomatAxios } from '@renderer/api/danhmuc/baomatAxios'
-import CoQuanPage from './CoQuanPage'
-import { coquanAxios } from '@renderer/api/danhmuc/coquanAxios'
-import DaoTaoPage from './DaoTaoPage'
-import { daotaoAxios } from '@renderer/api/danhmuc/daotaoAxios'
-
-// ... existing imports ...
-
-// Placeholder for Table
-const PlaceholderTable = ({ title = 'Bảng' }: { title?: string }) => (
-    <div className="flex-1 flex items-center justify-center h-full min-h-[400px]">
-        <h1 className="text-5xl font-bold text-black">{title}</h1>
-    </div>
-)
+// Import cho các danh mục đơn vị mới
+import DonViDemoPage from './DonViDemoPage'
+import { PhongBanAxios, TrungTamAxios, TruongAxios, KhoaAxios } from './mockApi'
+import FormPhongBan from './components/FormPhongBan'
+import FormTrungTam from './components/FormTrungTam'
+import FormKhoa from './components/FormKhoa'
+import { useQuery } from '@tanstack/react-query'
 
 export default function DanhmucPage() {
     const { user } = useAuthStore()
     const permissions = user?.permissions || []
 
-    // Define Tabs based on permissions
-    const tabs = useMemo(() => {
-        const _tabs: { id: string; label: string }[] = []
-        if (permissions.includes('donvi')) {
-            _tabs.push({ id: 'chung', label: 'Chung' })
-        }
-        if (permissions.includes('loai') || permissions.includes('hinhthuc') || permissions.includes('tinhchat') || permissions.includes('baomat') || permissions.includes('coquan')) {
-            _tabs.push({ id: 'vanban', label: 'Văn bản' })
-        }
-        if (permissions.includes('vitricongviec') || permissions.includes('loainghiphep') || permissions.includes('calamviec')) {
-            _tabs.push({ id: 'hoso', label: 'Hồ sơ' })
-        }
-        return _tabs
-    }, [permissions])
+    const { selectedSubItem, setSelectedSubItem } = useDanhmucStore()
 
-    const { activeTab, setActiveTab, selectedSubItem, setSelectedSubItem } = useDanhmucStore()
+    const [sidebarWidth, setSidebarWidth] = useState(240)
+    const isResizing = useRef(false)
+    const startX = useRef(0)
+    const startWidth = useRef(240)
 
-    // Set default active tab and ensure valid selection
+    const handleMouseDown = (e: React.MouseEvent) => {
+        isResizing.current = true
+        startX.current = e.clientX
+        startWidth.current = sidebarWidth
+    }
+
     useEffect(() => {
-        if (tabs.length > 0) {
-            const isValid = tabs.some((t) => t.id === activeTab)
-            if (!activeTab || !isValid) {
-                setActiveTab(tabs[0].id)
-            }
+        const handleMouseMove = (e: MouseEvent) => {
+            if (!isResizing.current) return
+            const delta = e.clientX - startX.current
+            const newWidth = Math.max(180, Math.min(400, startWidth.current + delta))
+            setSidebarWidth(newWidth)
         }
-    }, [tabs, activeTab, setActiveTab])
+        const handleMouseUp = () => {
+            isResizing.current = false
+            document.body.style.cursor = ''
+            document.body.style.userSelect = ''
+        }
 
-    const commonSubItems = [
-        { id: 'donvi', label: 'Đơn vị', icon: <Building2 size={18} /> },
-    ]
+        const handleMouseMoveWrapper = (e: MouseEvent) => {
+            if (!isResizing.current) return
+            document.body.style.cursor = 'col-resize'
+            document.body.style.userSelect = 'none'
+            handleMouseMove(e)
+        }
 
-    const vanbanSubItems = [
-        { id: 'loai', label: 'Loại văn bản', icon: <FileText size={18} /> },
-        { id: 'hinhthuc', label: 'Hình thức', icon: <Layers size={18} /> },
-        { id: 'tinhchat', label: 'Tính chất', icon: <Tags size={18} /> },
-        { id: 'baomat', label: 'Bảo mật', icon: <ShieldCheck size={18} /> },
-        { id: 'coquan', label: 'Cơ quan', icon: <Building size={18} /> },
-    ]
+        window.addEventListener('mousemove', handleMouseMoveWrapper)
+        window.addEventListener('mouseup', handleMouseUp)
 
-    const hosoSubItems = [
-        { id: 'vitricongviec', label: 'Chức vụ', icon: <Briefcase size={18} /> },
-        { id: 'loainghiphep', label: 'Loại nghỉ phép', icon: <CircleOff size={18} /> },
-        { id: 'calamviec', label: 'Ca làm việc', icon: <Clock size={18} /> },
-        { id: 'daotao', label: 'Đào tạo', icon: <GraduationCap size={18} /> },
-        // { id: 'loaihopdong', label: 'Loại hợp đồng' },
-    ]
+        return () => {
+            window.removeEventListener('mousemove', handleMouseMoveWrapper)
+            window.removeEventListener('mouseup', handleMouseUp)
+        }
+    }, [])
 
-    // Fetch counts for sidebar items
+    // Fetch counts
     const countQueries = useQueries({
         queries: [
-            {
-                queryKey: ['count', 'donvi'],
-                queryFn: async () => {
-                    if (!permissions.includes('donvi')) return 0
-                    const res = await DonviAxios.fetch({ length: 1 })
-                    return res?.recordsTotal || 0
-                },
-                staleTime: 30000 // 30s
-            },
-            {
-                queryKey: ['count', 'loai'],
-                queryFn: async () => {
-                    if (!permissions.includes('loai')) return 0
-                    const res = await loaivanbanAxios.fetch({ length: 1 })
-                    return res?.recordsTotal || 0
-                },
-                staleTime: 30000
-            },
-            {
-                queryKey: ['count', 'vitricongviec'],
-                queryFn: async () => {
-                    if (!permissions.includes('vitricongviec')) return 0
-                    const res = await vitricongviecAxios.fetch({ length: 1 })
-                    return res?.recordsTotal || 0
-                },
-                staleTime: 30000
-            },
-            {
-                queryKey: ['count', 'hinhthuc'],
-                queryFn: async () => {
-                    // if (!permissions.includes('hinhthuc')) return 0
-                    const res = await hinhthucAxios.fetch({ length: 1 })
-                    return res?.recordsTotal || 0
-                },
-                staleTime: 30000
-            },
-            {
-                queryKey: ['count', 'tinhchat'],
-                queryFn: async () => {
-                    // if (!permissions.includes('tinhchat')) return 0
-                    const res = await tinhchatAxios.fetch({ length: 1 })
-                    return res?.recordsTotal || 0
-                },
-                staleTime: 30000
-            },
-            {
-                queryKey: ['count', 'baomat'],
-                queryFn: async () => {
-                    // if (!permissions.includes('baomat')) return 0
-                    const res = await baomatAxios.fetch({ length: 1 })
-                    return res?.recordsTotal || 0
-                },
-                staleTime: 30000
-            },
-            {
-                queryKey: ['count', 'coquan'],
-                queryFn: async () => {
-                    // if (!permissions.includes('coquan')) return 0
-                    const res = await coquanAxios.fetch({ length: 1 })
-                    return res?.recordsTotal || 0
-                },
-                staleTime: 30000
-            },
-            {
-                queryKey: ['count', 'loainghiphep'],
-                queryFn: async () => {
-                    // if (!permissions.includes('loainghiphep')) return 0
-                    const res = await LoaiNghiPhepAxios.fetch({ length: 1 })
-                    return res?.recordsTotal || 0
-                },
-                staleTime: 30000
-            },
-            {
-                queryKey: ['count', 'calamviec'],
-                queryFn: async () => {
-                    // if (!permissions.includes('calamviec')) return 0
-                    const res = await caLamViecAxios.fetch({ length: 1 })
-                    return res?.recordsTotal || 0
-                },
-                staleTime: 30000
-            },
-            {
-                queryKey: ['count', 'daotao'],
-                queryFn: async () => {
-                    // if (!permissions.includes('daotao')) return 0
-                    const res = await daotaoAxios.fetch({ length: 1 })
-                    return res?.recordsTotal || 0
-                },
-                staleTime: 30000
-            }
+            // Counts cho các danh mục đơn vị
+            { queryKey: ['count', 'phongban'], queryFn: async () => { const res = await PhongBanAxios.fetch({ length: 1 }); return res?.recordsTotal || 0 }, staleTime: 30000 },
+            { queryKey: ['count', 'trungtam'], queryFn: async () => { const res = await TrungTamAxios.fetch({ length: 1 }); return res?.recordsTotal || 0 }, staleTime: 30000 },
         ]
     })
 
-    const counts = useMemo(() => ({
-        donvi: countQueries[0].data,
-        loai: countQueries[1].data,
-        vitricongviec: countQueries[2].data,
-        hinhthuc: countQueries[3].data,
-        tinhchat: countQueries[4].data,
-        baomat: countQueries[5].data,
-        coquan: countQueries[6].data,
-        loainghiphep: countQueries[7].data,
-        calamviec: countQueries[8].data,
-        daotao: countQueries[9].data
-    }), [countQueries])
+    // Fetch danh sách trường để hiển thị submenu
+    const { data: truongListRaw, error: truongError } = useQuery({
+        queryKey: ['truong', 'list'],
+        queryFn: async () => {
+            const res = await TruongAxios.fetch({ length: 1000 }) // Lấy tất cả trường
+            console.log('Truong API response:', res)
+            return res?.data || []
+        },
+        staleTime: 60000
+    })
 
+    // Loại bỏ duplicate trường dựa trên id_truong
+    const truongList = useMemo(() => {
+        if (!truongListRaw) return []
+        const seen = new Set()
+        return truongListRaw.filter((truong: any) => {
+            const id = String(truong.id_truong)
+            if (seen.has(id)) return false
+            seen.add(id)
+            return true
+        })
+    }, [truongListRaw])
 
-    // Define sub-menu items for each tab
-    const getSubMenuItems = (tabId: string) => {
-        switch (tabId) {
-            case 'chung':
-                return commonSubItems.filter((item) => permissions.includes(item.id))
-            case 'vanban':
-                return vanbanSubItems.filter((item) => permissions.includes(item.id) || ['hinhthuc', 'tinhchat', 'baomat', 'coquan'].includes(item.id))
-            case 'hoso':
-                return hosoSubItems.filter((item) => permissions.includes(item.id) || ['calamviec', 'daotao'].includes(item.id))
-            default:
-                return []
+    // Fetch danh sách khoa để tính số khoa cho mỗi trường
+    const { data: khoaList, error: khoaError } = useQuery({
+        queryKey: ['khoa', 'all'],
+        queryFn: async () => {
+            const res = await KhoaAxios.fetch({ length: 10000 }) // Lấy tất cả khoa
+            console.log('Khoa API response:', res)
+            return res?.data || []
+        },
+        staleTime: 60000
+    })
+
+    // Log errors nếu có
+    if (truongError) console.error('Truong fetch error:', truongError)
+    if (khoaError) console.error('Khoa fetch error:', khoaError)
+
+    // Loại bỏ duplicate khoa dựa trên id_khoa
+    const uniqueKhoaList = useMemo(() => {
+        if (!khoaList) return []
+        const seen = new Set()
+        return khoaList.filter((khoa: any) => {
+            const id = String(khoa.id_khoa)
+            if (seen.has(id)) return false
+            seen.add(id)
+            return true
+        })
+    }, [khoaList])
+
+    // Tính số khoa cho mỗi trường
+    const khoaCountByTruong = useMemo(() => {
+        const counts: Record<string, number> = {}
+        uniqueKhoaList.forEach((khoa: any) => {
+            // Bỏ qua khoa không có id_truong
+            if (!khoa.id_truong) return
+            const truongId = String(khoa.id_truong)
+            counts[truongId] = (counts[truongId] || 0) + 1
+        })
+        return counts
+    }, [uniqueKhoaList])
+
+    // Tính số khoa không có trường
+    const khoaNoTruongCount = useMemo(() => {
+        return uniqueKhoaList.filter((khoa: any) => !khoa.id_truong).length
+    }, [uniqueKhoaList])
+
+    const counts = useMemo(() => {
+        const phongban = countQueries[0].data ?? 0
+        const trungtam = countQueries[1].data ?? 0
+        const totalKhoa = uniqueKhoaList.length // Tổng số khoa của tất cả trường (đã loại bỏ duplicate)
+        
+        return {
+            donvi: phongban + trungtam + totalKhoa, // Tổng = Phòng ban + Trung tâm + Tất cả khoa
+            phongban,
+            trungtam,
+            khoa: khoaNoTruongCount, // Chỉ đếm khoa không có trường (standalone)
+            truong: totalKhoa - khoaNoTruongCount, // Chỉ đếm khoa thuộc trường, không tính standalone
         }
+    }, [countQueries, uniqueKhoaList, khoaNoTruongCount])
+
+    const items = useMemo(() => {
+        // Debug
+        console.log('Debug counts:', { khoaListLength: khoaList?.length, uniqueKhoaListLength: uniqueKhoaList?.length, khoaCountByTruong, truongListLength: truongList?.length })
+        
+        // Tạo danh sách children cho "Trường" - các trường từ API với số khoa
+        // Lọc bỏ trường không có id_truong
+        const validTruongList = truongList?.filter((truong: any) => truong.id_truong != null) || []
+        
+        const truongChildren = validTruongList.map((truong: any) => {
+            const truongId = String(truong.id_truong)
+            const count = khoaCountByTruong[truongId] || 0
+            console.log(`Trường ${truong.ten_truong} (id: ${truongId}): count = ${count}`)
+            return {
+                id: `donvi_truong_${truong.id_truong}`,
+                label: truong.ma_truong || truong.ten_truong,
+                count: count,
+                parentId: 'donvi_truong_group',
+                loai: 'TRUONG_KHOA',
+                truongData: truong
+            }
+        })
+
+        // Tạo danh sách children cho Danh mục đơn vị: Phòng ban, Trung tâm, Trường (có sub-children), Khoa
+        const donviChildren = [
+            { id: 'donvi_phongban', label: 'Phòng ban', count: counts.phongban, parentId: 'donvi', loai: 'PHONG_BAN' },
+            { id: 'donvi_trungtam', label: 'Trung tâm', count: counts.trungtam, parentId: 'donvi', loai: 'TRUNG_TAM' },
+            { 
+                id: 'donvi_truong_group', 
+                label: 'Trường', 
+                count: counts.truong, 
+                parentId: 'donvi', 
+                loai: 'TRUONG_GROUP',
+                children: truongChildren
+            },
+            { id: 'donvi_khoa', label: 'Khoa', count: counts.khoa, parentId: 'donvi', loai: 'KHOA' },
+        ]
+        
+        // Item cha "Danh mục đơn vị"
+        const all = [
+            {
+                id: 'donvi',
+                label: 'Đơn vị',
+                count: counts.donvi,
+                children: donviChildren
+            }
+        ]
+        return all
+    }, [counts, truongList, khoaCountByTruong])
+
+    // State để quản lý expand/collapse cho "Trường" - mặc định expand
+    const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set(['donvi_truong_group']))
+
+    const toggleExpand = (id: string) => {
+        setExpandedItems(prev => {
+            const newSet = new Set(prev)
+            if (newSet.has(id)) {
+                newSet.delete(id)
+            } else {
+                newSet.add(id)
+            }
+            return newSet
+        })
     }
 
-    // Automatically select first sub-item when tab changes only if current is invalid
+    // Reset và tự động chọn sub-item đầu tiên khi component mount
     useEffect(() => {
-        const subItems = getSubMenuItems(activeTab)
-        if (subItems.length > 0) {
-            const isValid = subItems.some((item) => item.id === selectedSubItem)
-            if (!isValid) {
-                setSelectedSubItem(subItems[0].id)
-            }
-        } else {
-            if (selectedSubItem !== '') {
-                setSelectedSubItem('')
-            }
+        // Chọn mục con đầu tiên của "Danh mục đơn vị" (Phòng ban)
+        const donviItem = items[0]
+        if (donviItem && donviItem.children && donviItem.children.length > 0) {
+            setSelectedSubItem(donviItem.children[0].id)
         }
-    }, [activeTab, permissions, selectedSubItem, setSelectedSubItem])
+    }, []) // Chỉ chạy một lần khi mount
 
     const renderContent = () => {
-        if (activeTab === 'chung') {
-            if (selectedSubItem === 'donvi') return <DonviPage />
+        // Kiểm tra nếu là trường cụ thể (id bắt đầu bằng 'donvi_truong_')
+        if (selectedSubItem?.startsWith('donvi_truong_')) {
+            const truongId = selectedSubItem.replace('donvi_truong_', '')
+            const truongData = truongList?.find((t: any) => String(t.id_truong) === truongId)
+            if (truongData) {
+                return (
+                    <DonViDemoPage 
+                        key={selectedSubItem}
+                        title={`Khoa - ${truongData.ten_truong}`}
+                        apiService={KhoaAxios}
+                        formComponent={FormKhoa}
+                        primaryKey="id_khoa"
+                        tenField="ten_khoa"
+                        idTruong={truongId}
+                        tenTruong={truongData.ten_truong}
+                    />
+                )
+            }
         }
 
-        if (activeTab === 'vanban') {
-            if (selectedSubItem === 'loai') return <LoaiVanBanPage />
-            if (selectedSubItem === 'hinhthuc') return <HinhThucPage />
-            if (selectedSubItem === 'tinhchat') return <TinhChatPage />
-            if (selectedSubItem === 'baomat') return <BaoMatPage />
-            if (selectedSubItem === 'coquan') return <CoQuanPage />
+        switch (selectedSubItem) {
+            case 'donvi_phongban': return (
+                <DonViDemoPage 
+                    key="donvi_phongban"
+                    title="Phòng ban"
+                    apiService={PhongBanAxios}
+                    formComponent={FormPhongBan}
+                    primaryKey="id"
+                    tenField="ten_phong_ban"
+                />
+            )
+            case 'donvi_trungtam': return (
+                <DonViDemoPage 
+                    key="donvi_trungtam"
+                    title="Trung tâm"
+                    apiService={TrungTamAxios}
+                    formComponent={FormTrungTam}
+                    primaryKey="id"
+                    tenField="ten_trung_tam"
+                />
+            )
+            case 'donvi_khoa': return (
+                <DonViDemoPage 
+                    key="donvi_khoa"
+                    title="Khoa"
+                    apiService={KhoaAxios}
+                    formComponent={FormKhoa}
+                    primaryKey="id_khoa"
+                    tenField="ten_khoa"
+                    filterNoTruong={true}
+                />
+            )
+            case 'donvi_truong_group':
+            default: 
+                return (
+                    <div className="flex-1 flex flex-col items-center justify-center text-gray-400 bg-gray-50">
+                        <div className="mb-4 text-gray-300 text-5xl">🏢</div>
+                        <p className="text-lg font-medium text-gray-500">Vui lòng chọn một loại đơn vị</p>
+                        <p className="text-sm mt-2">Phòng ban, Trung tâm, Khoa hoặc chọn Trường để xem Khoa theo trường</p>
+                    </div>
+                )
         }
-
-        if (activeTab === 'hoso') {
-            if (selectedSubItem === 'vitricongviec') return <ViTriCongViecPage />
-            if (selectedSubItem === 'loainghiphep') return <LoaiNghiPhepPage />
-            if (selectedSubItem === 'calamviec') return <CaLamViecPage />
-            if (selectedSubItem === 'daotao') return <DaoTaoPage />
-        }
-        // For other cases or empty sub-items, show placeholder
-        return <PlaceholderTable />
     }
 
-    const currentSubItems = getSubMenuItems(activeTab)
-
     return (
-        <div className="flex flex-col h-full gap-4 p-4">
-            {/* Header with Title and Tabs */}
-            <div className="flex flex-col gap-2">
-                <div className="flex w-full flex-col">
-                    <div className="grid grid-cols-[220px_1fr] gap-4 border-b border-divider">
-                        <div className='flex flex-col'>
-                            {/* SPACE matching sidebar width */}
-                        </div>
-                        <Tabs
-                            aria-label="Options"
-                            variant="underlined"
-                            color="primary"
-                            selectedKey={activeTab}
-                            onSelectionChange={(key) => setActiveTab(key as string)}
-                            classNames={{
-                                tabList: 'gap-6 w-full relative rounded-none p-0 ',
-                                cursor: 'w-full bg-blue-600',
-                                tab: 'max-w-fit px-0 h-10',
-                                tabContent: 'group-data-[selected=true]:text-blue-600 font-medium'
-                            }}
-                        >
-                            {tabs.map((tab) => (
-                                <Tab key={tab.id} title={tab.label} />
-                            ))}
-                        </Tabs>
+        <div className="flex h-full w-full bg-white overflow-hidden">
+            {/* Sidebar */}
+            <div
+                className="flex-none bg-gray-50/50 border-r border-gray-100 flex flex-col overflow-hidden relative origin-top-left"
+                style={{ width: sidebarWidth, zoom: 0.90 }}
+            >
+                <div className="flex-1 overflow-y-auto py-2">
+                    <div className="flex flex-col">
+                        {items.map((item) => {
+                                const hasChild = item.children && item.children.length > 0
+
+                                return (
+                                    <div key={item.id}>
+                                        {/* Header - không có mũi tên, không thể đóng lại, không highlight, thụt vào */}
+                                        <div
+                                            className="w-full flex items-center justify-between pl-2 pr-4 py-2 text-sm text-gray-700"
+                                        >
+                                            {/* LEFT */}
+                                            <div className="flex items-center gap-2">
+                                                <span>{item.label}</span>
+                                            </div>
+
+                                            {/* RIGHT */}
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs text-gray-400">
+                                                    {item.count}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        {/* Children submenu - luôn hiển thị */}
+                                        {hasChild && (
+                                            <div className="flex flex-col bg-gray-50/50">
+                                                {item.children?.map((child: any) => {
+                                                    const isChildSelected = selectedSubItem === child.id
+                                                    const hasGrandChild = child.children && child.children.length > 0
+                                                    const isChildExpanded = expandedItems.has(child.id)
+                                                    const isGrandChildSelected = child.children?.some((grand: any) => grand.id === selectedSubItem)
+                                                    const isChildActive = isChildSelected || isGrandChildSelected
+
+                                                    return (
+                                                        <div key={child.id}>
+                                                            <button
+                                                                onClick={() => {
+                                                                    if (hasGrandChild) {
+                                                                        toggleExpand(child.id)
+                                                                        // Nếu đang collapse thì expand và chọn mục con đầu tiên
+                                                                        if (!isChildExpanded && child.children && child.children.length > 0) {
+                                                                            setSelectedSubItem(child.children[0].id)
+                                                                        }
+                                                                    } else {
+                                                                        setSelectedSubItem(child.id)
+                                                                    }
+                                                                }}
+                                                                className={`w-full flex items-center justify-between px-6 pr-4 py-2 text-sm transition-colors cursor-pointer border-l-2 ${
+                                                                    isChildActive
+                                                                        ? 'bg-blue-100 text-blue-700 font-medium border-blue-400'
+                                                                        : 'text-gray-600 hover:bg-gray-100 border-gray-200'
+                                                                }`}
+                                                            >
+                                                                <span>{child.label}</span>
+                                                                <span className={`text-xs ${isChildActive ? 'text-blue-500 font-semibold' : 'text-gray-400'}`}>
+                                                                    {child.count ?? 0}
+                                                                </span>
+                                                            </button>
+
+                                                            {/* Grand-children submenu (các trường) */}
+                                                            {hasGrandChild && isChildExpanded && (
+                                                                <div className="flex flex-col bg-gray-50/30">
+                                                                    {child.children?.map((grand: any) => {
+                                                                        const isGrandSelected = selectedSubItem === grand.id
+                                                                        return (
+                                                                            <button
+                                                                                key={grand.id}
+                                                                                onClick={() => setSelectedSubItem(grand.id)}
+                                                                                className={`w-full flex items-center justify-between px-6 pr-4 py-2 text-sm transition-colors cursor-pointer border-l-2 ${
+                                                                                    isGrandSelected
+                                                                                        ? 'bg-blue-50 text-blue-600 font-medium border-blue-400'
+                                                                                        : 'text-gray-500 hover:bg-gray-100 border-gray-200'
+                                                                                }`}
+                                                                            >
+                                                                                <span className="flex items-center"><span className="text-gray-400 mr-2">•</span>{grand.label}</span>
+                                                                                <span className={`text-xs ${isGrandSelected ? 'text-blue-500 font-semibold' : 'text-gray-400'}`}>
+                                                                                    {grand.count ?? 0}
+                                                                                </span>
+                                                                            </button>
+                                                                        )
+                                                                    })}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                )
+                            })}
                     </div>
+                </div>
+                {/* Resize handle */}
+                <div
+                    onMouseDown={handleMouseDown}
+                    className="absolute -right-2 top-0 h-full w-4 cursor-col-resize z-20 flex justify-center group"
+                    title="Kéo để thay đổi kích thước"
+                >
+                    <div className="w-px h-full bg-gray-300 group-hover:bg-blue-400 transition-colors" />
                 </div>
             </div>
 
-            <div className="flex gap-4 h-full overflow-hidden">
-                {/* Sidebar / Sub-menu */}
-                <div className="w-[220px] flex-none bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden">
-                    <div className="p-3 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800/50 flex-none">
-                        <span className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-tight">
-                            {tabs.find((t) => t.id === activeTab)?.label}
-                            <span className="ml-1 text-xs font-normal text-gray-500 normal-case">
-                                ({currentSubItems.length})
-                            </span>
-                        </span>
-                    </div>
-                    <div className="flex-1 overflow-y-auto p-2 custom-scrollbar flex flex-col gap-1">
-                        {currentSubItems.map((item) => (
-                            <button
-                                key={item.id}
-                                onClick={() => setSelectedSubItem(item.id)}
-                                className={`text-left px-3 py-2 rounded-md text-sm transition-colors flex justify-between items-center ${selectedSubItem === item.id
-                                    ? 'bg-blue-50 text-blue-600 font-medium dark:bg-blue-900/30 dark:text-blue-400'
-                                    : 'hover:bg-gray-50 text-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/50'
-                                    }`}
-                            >
-                                <div className="flex items-center gap-2">
-                                    {item.icon}
-                                    <span>{item.label}</span>
-                                </div>
-                                <span className={`text-xs ${selectedSubItem === item.id ? 'text-blue-500 font-bold' : 'text-gray-400'}`}>
-                                    {counts[item.id] !== undefined ? counts[item.id] : '-'}
-                                </span>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                {/* Main Content Area */}
-                <div className="flex-1 min-w-0 overflow-hidden relative">
+            {/* Content */}
+            <div className="flex-1 min-w-0 flex flex-col overflow-hidden origin-top-left" style={{ zoom: 0.90 }}>
+                {/* Page content */}
+                <div className="flex-1 min-h-0 overflow-hidden">
                     {renderContent()}
                 </div>
             </div>
